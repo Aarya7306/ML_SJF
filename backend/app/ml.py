@@ -9,10 +9,11 @@ import time
 from typing import Dict, Iterable, List, Optional
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import train_test_split
+# sklearn.ensemble imports a blocked native module here, so build the forest from individual trees.
+from sklearn.tree import DecisionTreeRegressor
 
 DATASET = Path(__file__).resolve().parents[2] / "sjf_ml_training_dataset.csv"
 MODEL_CACHE_PATH = Path(__file__).resolve().parent / "model_cache.pkl"
@@ -32,6 +33,39 @@ def _ewma(values: Iterable[float], alpha: float = 0.3) -> float:
     for value in vals[1:]:
         result = alpha * value + (1.0 - alpha) * result
     return max(result, 1e-6)
+
+
+class BaggedDecisionTreeRegressor:
+    def __init__(self, n_estimators: int, random_state: int, min_samples_leaf: int):
+        self.n_estimators = n_estimators
+        self.random_state = random_state
+        self.min_samples_leaf = min_samples_leaf
+        self.estimators_: List[DecisionTreeRegressor] = []
+        self.feature_importances_: np.ndarray = np.array([])
+
+    def fit(self, x: np.ndarray, y: np.ndarray) -> "BaggedDecisionTreeRegressor":
+        rng = np.random.default_rng(self.random_state)
+        sample_count = len(x)
+        target = np.asarray(y, dtype=float)
+        seeds = rng.integers(0, np.iinfo(np.int32).max, size=self.n_estimators)
+        self.estimators_ = []
+
+        for seed in seeds:
+            sample_indices = rng.integers(0, sample_count, size=sample_count)
+            estimator = DecisionTreeRegressor(
+                max_features="sqrt",
+                min_samples_leaf=self.min_samples_leaf,
+                random_state=int(seed),
+            )
+            self.estimators_.append(estimator.fit(x[sample_indices], target[sample_indices]))
+
+        self.feature_importances_ = np.mean(
+            [estimator.feature_importances_ for estimator in self.estimators_], axis=0
+        )
+        return self
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        return np.mean([estimator.predict(x) for estimator in self.estimators_], axis=0)
 
 
 class BurstModel:
@@ -118,8 +152,8 @@ class BurstModel:
 
         # 1. Random Forest Regressor
         rf_start = time.perf_counter()
-        rf = RandomForestRegressor(
-            n_estimators=80, random_state=42, n_jobs=-1, min_samples_leaf=2
+        rf = BaggedDecisionTreeRegressor(
+            n_estimators=80, random_state=42, min_samples_leaf=2
         ).fit(x_train, y_train)
         rf_train_ms = (time.perf_counter() - rf_start) * 1000
 
