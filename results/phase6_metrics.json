@@ -1,0 +1,27 @@
+{
+  "row_count": 120,
+  "window_count": 116,
+  "dataset_summary": {
+    "cpu_bound": {
+      "count": 40,
+      "mean_burst_ms": 15.841,
+      "stdev_burst_ms": 3.182,
+      "min_burst_ms": 13.04,
+      "max_burst_ms": 27.053
+    },
+    "memory_bound": {
+      "count": 40,
+      "mean_burst_ms": 3.487,
+      "stdev_burst_ms": 1.618,
+      "min_burst_ms": 2.375,
+      "max_burst_ms": 9.453
+    },
+    "mixed_io": {
+      "count": 40,
+      "mean_burst_ms": 6.274,
+      "stdev_burst_ms": 2.094,
+      "min_burst_ms": 4.234,
+      "max_burst_ms": 15.613
+    }
+  }
+}
